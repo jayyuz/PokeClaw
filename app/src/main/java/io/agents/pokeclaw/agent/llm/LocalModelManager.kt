@@ -3,8 +3,11 @@
 
 package io.agents.pokeclaw.agent.llm
 
+import android.content.ContentResolver
 import android.content.Context
+import android.net.Uri
 import android.os.StatFs
+import android.provider.OpenableColumns
 import io.agents.pokeclaw.utils.XLog
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -395,6 +398,121 @@ object LocalModelManager {
         } catch (e: Exception) {
             XLog.e(TAG, "Download failed", e)
             callback.onError("Download failed: ${e.message}")
+        }
+    }
+
+    /**
+     * Copy a user-picked file into the managed models directory and verify it matches [model]
+     * (expected file size band). Call from a background thread — copies may be multi‑GB.
+     *
+     * @return [Result] with absolute path to the managed file, or failure with a user-visible message.
+     */
+    fun importModelFromUri(context: Context, uri: Uri, model: ModelInfo): Result<String> {
+        XLog.i(TAG, "importModelFromUri: modelId=${model.id} uri=$uri")
+        val resolver = context.contentResolver
+        val modelDir = getModelDir(context)
+        val tempFile = File(modelDir, "${model.fileName}.importing")
+        val targetFile = File(modelDir, model.fileName)
+
+        try {
+            val hintedSize = queryUriContentLength(resolver, uri)
+            if (hintedSize != null) {
+                XLog.d(TAG, "importModelFromUri: OpenableColumns.SIZE=$hintedSize")
+                if (hintedSize !in expectedLowerBound(model)..expectedUpperBound(model)) {
+                    XLog.e(TAG, "importModelFromUri: hinted size $hintedSize outside bounds for ${model.id}")
+                    return Result.failure(
+                        IllegalArgumentException(
+                            "File size does not match ${model.displayName}. Pick the correct .litertlm file."
+                        )
+                    )
+                }
+            }
+
+            if (tempFile.exists()) tempFile.delete()
+
+            resolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(tempFile).use { output ->
+                    val buffer = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n == -1) break
+                        output.write(buffer, 0, n)
+                        total += n
+                        if (total > expectedUpperBound(model)) {
+                            XLog.e(TAG, "importModelFromUri: copied $total bytes, exceeds upper bound")
+                            tempFile.delete()
+                            return Result.failure(
+                                IllegalArgumentException(
+                                    "File too large for ${model.displayName}"
+                                )
+                            )
+                        }
+                    }
+                }
+            } ?: run {
+                XLog.e(TAG, "importModelFromUri: openInputStream returned null")
+                return Result.failure(IllegalStateException("Could not read the selected file"))
+            }
+
+            if (!isValidModelFile(tempFile, model)) {
+                XLog.e(TAG, "importModelFromUri: validation failed length=${tempFile.length()}")
+                tempFile.delete()
+                return Result.failure(
+                    IllegalArgumentException(
+                        "File size does not match ${model.displayName}. Expected a complete .litertlm for this entry."
+                    )
+                )
+            }
+
+            if (targetFile.exists()) {
+                XLog.i(TAG, "importModelFromUri: replacing existing ${targetFile.name}")
+                targetFile.delete()
+            }
+            if (!moveFileToTarget(tempFile, targetFile)) {
+                tempFile.delete()
+                XLog.e(TAG, "importModelFromUri: could not finalize ${targetFile.absolutePath}")
+                return Result.failure(IllegalStateException("Could not save the model into app storage"))
+            }
+
+            XLog.i(TAG, "importModelFromUri: ok ${targetFile.absolutePath} (${targetFile.length()} bytes)")
+            return Result.success(targetFile.absolutePath)
+        } catch (e: Exception) {
+            XLog.e(TAG, "importModelFromUri failed", e)
+            tempFile.delete()
+            return Result.failure(e)
+        }
+    }
+
+    private fun queryUriContentLength(resolver: ContentResolver, uri: Uri): Long? {
+        return try {
+            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (!c.moveToFirst()) return null
+                val idx = c.getColumnIndex(OpenableColumns.SIZE)
+                if (idx < 0) return null
+                c.getLong(idx).takeIf { it > 0L }
+            }
+        } catch (e: Exception) {
+            XLog.d(TAG, "queryUriContentLength: no size metadata ($e)")
+            null
+        }
+    }
+
+    private fun moveFileToTarget(tempFile: File, targetFile: File): Boolean {
+        if (tempFile.renameTo(targetFile)) return true
+        return try {
+            tempFile.inputStream().use { input ->
+                FileOutputStream(targetFile).use { output -> input.copyTo(output) }
+            }
+            tempFile.delete()
+            true
+        } catch (e: Exception) {
+            XLog.w(TAG, "moveFileToTarget: rename failed, copy failed: ${e.message}")
+            try {
+                targetFile.delete()
+            } catch (_: Exception) {
+            }
+            false
         }
     }
 

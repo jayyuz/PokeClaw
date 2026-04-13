@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
@@ -32,6 +33,7 @@ import io.agents.pokeclaw.agent.llm.ModelConfigRepository
 import io.agents.pokeclaw.base.BaseActivity
 import io.agents.pokeclaw.ui.chat.ThemeManager
 import io.agents.pokeclaw.utils.KVUtils
+import io.agents.pokeclaw.utils.XLog
 import io.agents.pokeclaw.widget.CommonToolbar
 import io.agents.pokeclaw.widget.KButton
 import java.util.concurrent.Executors
@@ -39,8 +41,58 @@ import kotlin.math.max
 
 class LlmConfigActivity : BaseActivity() {
 
+    companion object {
+        private const val TAG = "LlmConfigActivity"
+    }
+
     private val executor = Executors.newSingleThreadExecutor()
     private var isDownloading = false
+    private var isImportingLocal = false
+    private var pendingLoadLocalModel: LocalModelManager.ModelInfo? = null
+
+    private val openLocalModelLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val model = pendingLoadLocalModel
+        pendingLoadLocalModel = null
+        if (model == null) return@registerForActivityResult
+        if (uri == null) {
+            XLog.d(TAG, "load local: cancelled")
+            return@registerForActivityResult
+        }
+        isImportingLocal = true
+        Toast.makeText(this, "Importing model…", Toast.LENGTH_SHORT).show()
+        executor.submit {
+            val result = LocalModelManager.importModelFromUri(this@LlmConfigActivity, uri, model)
+            runOnUiThread {
+                isImportingLocal = false
+                result.fold(
+                    onSuccess = { path ->
+                        ModelConfigRepository.saveLocalDefault(
+                            modelPath = path,
+                            modelId = model.id,
+                            activateNow = false
+                        )
+                        ClawApplication.appViewModelInstance.updateAgentConfig()
+                        ClawApplication.appViewModelInstance.initAgent()
+                        Toast.makeText(
+                            this@LlmConfigActivity,
+                            "Loaded ${model.displayName}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        recreate()
+                    },
+                    onFailure = { e ->
+                        Toast.makeText(
+                            this@LlmConfigActivity,
+                            e.message ?: "Import failed",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                )
+            }
+        }
+    }
     private var selectedProvider: CloudProvider = CloudProvider.OPENAI
     private var selectedModelId: String = ""
 
@@ -281,14 +333,37 @@ class LlmConfigActivity : BaseActivity() {
                 }
             } else {
                 if (supportedOnDevice) {
+                    val loadBtn = TextView(this).apply {
+                        text = "Load"
+                        textSize = 13f
+                        setTextColor(getColor(R.color.colorBrandPrimary))
+                        setPadding(dp(12), dp(6), dp(8), dp(6))
+                        setOnClickListener {
+                            if (isImportingLocal) {
+                                Toast.makeText(this@LlmConfigActivity, "Import in progress…", Toast.LENGTH_SHORT).show()
+                                return@setOnClickListener
+                            }
+                            if (isDownloading) {
+                                Toast.makeText(this@LlmConfigActivity, "Wait for download to finish", Toast.LENGTH_SHORT).show()
+                                return@setOnClickListener
+                            }
+                            XLog.i(TAG, "load local: opening picker for modelId=${model.id}")
+                            pendingLoadLocalModel = model
+                            openLocalModelLauncher.launch(arrayOf("*/*"))
+                        }
+                    }
                     val dlBtn = TextView(this).apply {
                         text = "↓ Download"
                         textSize = 13f
                         setTextColor(getColor(R.color.colorInfoPrimary))
-                        setPadding(dp(12), dp(6), dp(12), dp(6))
+                        setPadding(dp(8), dp(6), dp(12), dp(6))
                         setOnClickListener {
                             if (isDownloading) {
                                 Toast.makeText(this@LlmConfigActivity, "Already downloading", Toast.LENGTH_SHORT).show()
+                                return@setOnClickListener
+                            }
+                            if (isImportingLocal) {
+                                Toast.makeText(this@LlmConfigActivity, "Wait for import to finish", Toast.LENGTH_SHORT).show()
                                 return@setOnClickListener
                             }
                             isDownloading = true
@@ -325,6 +400,7 @@ class LlmConfigActivity : BaseActivity() {
                             }
                         }
                     }
+                    row.addView(loadBtn)
                     row.addView(dlBtn)
                 } else {
                     row.addView(TextView(this).apply {

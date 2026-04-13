@@ -491,6 +491,7 @@ When in doubt, rerun the smaller bundle first, then expand only if something dri
 - [ ] **F4. Floating button stop**: tap floating button during task → task cancels
 - [ ] **F5. Second task works**: complete task 1 → start task 2 → floating button, top bar, stop button all work
 - [ ] **F6. No stuck typing indicator**: after task completes → "..." is replaced by answer or removed
+- [ ] **F7. Finish-only task no FGS crash**: Cloud/local task that completes in **one** agent round with only the `finish` tool (e.g. intro / “what can you do”) → app stays alive, logcat has **no** `ForegroundServiceDidNotStartInTimeException`; assistant reply visible after auto-return if enabled
 
 ## G. Empty State (v9 design)
 
@@ -513,6 +514,7 @@ When in doubt, rerun the smaller bundle first, then expand only if something dri
 - [ ] **H4-c. Cloud switch emits one system line**: Cloud tab → switch model from the top-left dropdown → chat shows one `Switched to ...` system message for that switch, not a lower-case + upper-case duplicate pair
 - [ ] **H4-d. Models page shows active + defaults truthfully**: Settings → Models → page clearly shows current `Active model`, `Default local model`, and `Default cloud model`
 - [ ] **H4-e. Built-in local rows respect linked/default model files**: if the default local model points at a usable Gemma file, the matching built-in row must not say `Not downloaded`
+- [ ] **H4-f. Load local `.litertlm` beside Download**: Settings → Models → built-in row shows `Not downloaded` → tap `Load` → system file picker → choose the correct Gemma `.litertlm` for that row → file copies into app models dir → row shows as downloaded → wrong file / wrong size → toast explains mismatch (no silent failure)
 - [ ] **H5. New chat**: tap pencil icon → clears messages → shows welcome screen
 - [ ] **H6. Rename chat**: long-press session in sidebar → rename option → type new name → name updates in sidebar + persists after app restart
 - [ ] **H7. Delete chat**: long-press session in sidebar → delete → session removed from sidebar + file deleted
@@ -1136,6 +1138,8 @@ Format: `[date] [status] [test-id] description`
 [2026-04-12] [PASS]    Q8-3  Cloud relaunch memory continuity on Pixel 8 Pro: in one Cloud chatroom, `Remember token cloudrestart7312 and reply with only OK.` returned `OK`; after full force-stop + relaunch, the same conversation restored and `What token did I ask you to remember? Reply with only the token.` visibly returned `cloudrestart7312`
 [2026-04-12] [PASS]    Q8-4  Local relaunch memory continuity on Pixel 8 Pro: in one Local E4B chatroom, `Remember token localrestart5186 and reply with only OK.` returned `OK`; after full force-stop + relaunch, the same conversation restored under `● Gemma 4 E4B — 3.6GB · CPU` and `What token did I ask you to remember? Reply with only the token.` visibly returned `localrestart5186`
 [2026-04-12] [PASS]    Rel-s8  Version-prep build gate for `0.6.0`: `assembleDebug` passed in-sandbox, and a stable-signed local `assembleRelease` produced `app/build/outputs/apk/release/PokeClaw_v0.6.0_20260411_223047.apk` with SHA-256 `649b87e69cf166f8ce0e144aee9d416aaba48b152fa33842a88c7f695b67c57d`
+[2026-04-13] [PASS]    H4-f compile gate  Models screen adds `Load` next to `↓ Download` for not-yet-downloaded built-in rows; `LocalModelManager.importModelFromUri` validates size and installs under managed `models/`; `:app:compileDebugKotlin` OK (on-device picker E2E when a device is attached)
+[2026-04-13] [FIXED]   F7    `ForegroundServiceDidNotStartInTimeException` on single-round finish-only tasks (startForegroundService vs `resetToIdle`/stop race): skip `ForegroundService.updateTaskStatus` for `finish` in `TaskOrchestrator.onToolCall`; `:app:compileDebugKotlin` OK; on-device F7 smoke when a device is attached
 ```
 
 ### Bugs Found During v9 QA

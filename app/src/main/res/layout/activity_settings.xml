@@ -29,6 +29,13 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" />
 
+            <!-- Channels: Discord / Telegram / WeChat / LAN config -->
+            <io.agents.pokeclaw.widget.MenuGroup
+                android:id="@+id/channelGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" />
+
             <!-- 模型分组 -->
             <io.agents.pokeclaw.widget.MenuGroup
                 android:id="@+id/modelGroup"
@@ -58,13 +65,6 @@
                 android:id="@+id/aboutGroup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
-
-            <!-- 通道分组 (hidden) -->
-            <io.agents.pokeclaw.widget.MenuGroup
-                android:id="@+id/channelGroup"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:visibility="gone" />
 
             <View
                 android:layout_width="match_parent"

@@ -272,7 +272,11 @@ class TaskOrchestrator(
                 if (toolName.isNotEmpty()) {
                     val displayName = io.agents.pokeclaw.tool.ToolRegistry.getInstance().getDisplayName(toolName)
                     taskEventCallback?.invoke(TaskEvent.ToolAction(displayName))
-                    ForegroundService.updateTaskStatus(ClawApplication.instance, "$displayName...")
+                    // Skip FGS update for finish: otherwise startForegroundService + immediate resetToIdle/stop races
+                    // ForegroundServiceDidNotStartInTimeException on single-round finish-only tasks.
+                    if (!isFinish) {
+                        ForegroundService.updateTaskStatus(ClawApplication.instance, "$displayName...")
+                    }
                 }
             }
 

@@ -236,7 +236,7 @@ class SettingsActivity : BaseActivity() {
             showDivider = false
         )
 
-        // Channel (hidden)
+        // Channels (Discord, Telegram, WeChat, LAN)
         val channelGroup = findViewById<MenuGroup>(R.id.channelGroup)
         channelGroup.setTitle(getString(R.string.settings_group_channel))
 
