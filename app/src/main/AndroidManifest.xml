@@ -161,6 +161,14 @@
             </intent-filter>
         </receiver>
 
+        <!-- Local LLM OpenAI-compatible HTTP server (runs in separate :llm process) -->
+        <service
+            android:name=".server.llm.LlmProcessService"
+            android:enabled="true"
+            android:exported="false"
+            android:process=":llm"
+            android:foregroundServiceType="specialUse" />
+
     </application>
 
 </manifest>
